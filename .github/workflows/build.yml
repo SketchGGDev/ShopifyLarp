@@ -58,11 +58,10 @@ jobs:
             find "$RUNNER_TEMP/ShopifyLarp.xcarchive" | head -30
             exit 1
           fi
-          # Inject the Shopify icon (bypasses actool entirely)
-          ICON="ShopifyLarp/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
-          cp "$ICON" "$APP_PATH/AppIcon.png"
-          cp "$ICON" "$APP_PATH/AppIcon@2x.png"
-          cp "$ICON" "$APP_PATH/AppIcon@3x.png"
+          # Inject the Shopify icon set (bypasses actool entirely).
+          # Info.plist lists these files via CFBundleIconFiles/CFBundleIcons,
+          # which is what SpringBoard reads for the Home Screen icon.
+          cp AppIcons/*.png "$APP_PATH/"
           mkdir -p "$RUNNER_TEMP/Payload"
           cp -r "$APP_PATH" "$RUNNER_TEMP/Payload/"
           cd "$RUNNER_TEMP"

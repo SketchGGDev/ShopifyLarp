@@ -14,6 +14,42 @@
 	<string>1.0</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
+	<key>CFBundleIconFiles</key>
+	<array>
+		<string>AppIcon20x20@2x.png</string>
+		<string>AppIcon20x20@3x.png</string>
+		<string>AppIcon29x29@2x.png</string>
+		<string>AppIcon29x29@3x.png</string>
+		<string>AppIcon40x40@2x.png</string>
+		<string>AppIcon40x40@3x.png</string>
+		<string>AppIcon60x60@2x.png</string>
+		<string>AppIcon60x60@3x.png</string>
+		<string>AppIcon76x76@2x.png</string>
+		<string>AppIcon83.5x83.5@2x.png</string>
+		<string>AppIcon512@2x.png</string>
+	</array>
+	<key>CFBundleIcons</key>
+	<dict>
+		<key>CFBundlePrimaryIcon</key>
+		<dict>
+			<key>CFBundleIconFiles</key>
+			<array>
+				<string>AppIcon20x20@2x.png</string>
+				<string>AppIcon20x20@3x.png</string>
+				<string>AppIcon29x29@2x.png</string>
+				<string>AppIcon29x29@3x.png</string>
+				<string>AppIcon40x40@2x.png</string>
+				<string>AppIcon40x40@3x.png</string>
+				<string>AppIcon60x60@2x.png</string>
+				<string>AppIcon60x60@3x.png</string>
+				<string>AppIcon76x76@2x.png</string>
+				<string>AppIcon83.5x83.5@2x.png</string>
+				<string>AppIcon512@2x.png</string>
+			</array>
+			<key>CFBundleIconName</key>
+			<string>AppIcon</string>
+		</dict>
+	</dict>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>UIUserInterfaceStyle</key>

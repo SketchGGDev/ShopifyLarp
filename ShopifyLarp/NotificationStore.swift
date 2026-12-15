@@ -74,15 +74,31 @@ class NotificationStore: ObservableObject {
     @Published var isSoundEnabled: Bool           = true
     @Published var log: [NotificationLog]         = []
     @Published var totalSentAllTime: Int          = 0
+    @Published var nextOrderNumber: Int            = 1
     @Published var notificationPermission: UNAuthorizationStatus = .notDetermined
 
-    private var timers: [UUID: Timer] = [:]
+    // Raw counter — only touched on fireQueue or main during resets.
+    private var orderCounter: Int = 1
 
-    private let storageKey = "shopify_products_v1"
-    private let enabledKey = "shopify_enabled"
-    private let soundKey   = "shopify_sound_enabled"
+    private var timers: [UUID: DispatchSourceTimer] = [:]
+    private var pendingRefreshTimer: DispatchSourceTimer?
+    private let fireQueue = DispatchQueue(label: "com.demo.shopifylarp.fire", qos: .userInitiated)
+
+    // iOS allows max 64 pending notification requests per app. We keep a
+    // safety margin and back off when the queue gets close to the cap.
+    private var schedulingBudget = 50
+
+    private let storageKey      = "shopify_products_v1"
+    private let enabledKey      = "shopify_enabled"
+    private let soundKey        = "shopify_sound_enabled"
+    private let orderCounterKey  = "shopify_next_order_number"
+    private let totalSentKey     = "shopify_total_sent_all_time"
 
     init() {
+        orderCounter    = UserDefaults.standard.integer(forKey: orderCounterKey)
+        totalSentAllTime = UserDefaults.standard.integer(forKey: totalSentKey)
+        if orderCounter < 1 { orderCounter = 1 }
+        nextOrderNumber = orderCounter
         load()
         checkPermission()
         if isGloballyEnabled { startAll() }
@@ -117,7 +133,6 @@ class NotificationStore: ObservableObject {
         UserDefaults.standard.set(isGloballyEnabled, forKey: enabledKey)
         if isGloballyEnabled {
             startAll()
-            SaleSoundPlayer.shared.startBackgroundKeepAlive()
         } else {
             stopAll()
             SaleSoundPlayer.shared.stopBackgroundKeepAlive()
@@ -131,40 +146,82 @@ class NotificationStore: ObservableObject {
         UserDefaults.standard.set(isSoundEnabled, forKey: soundKey)
     }
 
+    // MARK: - Order numbering
+
+    func resetOrderNumbers() {
+        fireQueue.sync {
+            self.orderCounter = 1
+            UserDefaults.standard.set(1, forKey: orderCounterKey)
+        }
+        DispatchQueue.main.async { self.nextOrderNumber = 1 }
+    }
+
     // MARK: - Scheduling
 
     func startAll() {
         products.filter(\.isEnabled).forEach { startTimer(for: $0) }
+        startPendingBudgetRefresh()
         SaleSoundPlayer.shared.startBackgroundKeepAlive()
     }
 
     func stopAll() {
-        timers.values.forEach { $0.invalidate() }
+        timers.values.forEach { $0.cancel() }
         timers.removeAll()
+        pendingRefreshTimer?.cancel()
+        pendingRefreshTimer = nil
         SaleSoundPlayer.shared.stopBackgroundKeepAlive()
     }
 
     private func startTimer(for product: FakeProduct) {
         stopTimer(for: product.id)
         guard product.notificationsPerSecond > 0 else { return }
-        let interval = 1.0 / product.notificationsPerSecond
-        let t = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+        let interval = max(1.0 / Double(product.notificationsPerSecond), 0.05)
+
+        let t = DispatchSource.makeTimerSource(queue: fireQueue)
+        // First shot almost immediately so turning Live on feels instant.
+        t.schedule(deadline: .now() + 0.2, repeating: interval)
+        t.setEventHandler { [weak self] in
             self?.fire(product)
         }
-        RunLoop.main.add(t, forMode: .common)
+        t.resume()
         timers[product.id] = t
     }
 
     private func stopTimer(for id: UUID) {
-        timers[id]?.invalidate()
+        timers[id]?.cancel()
         timers.removeValue(forKey: id)
     }
 
-    private func fire(_ product: FakeProduct) {
-        let orderNum = product.randomOrderNumber()
-        scheduleNotification(product: product, orderNumber: orderNum)
+    // Track how many requests are still queued so we never blow past the
+    // 64-request cap (the reason 20/s previously stalled after a few seconds).
+    private func startPendingBudgetRefresh() {
+        guard pendingRefreshTimer == nil else { return }
+        let t = DispatchSource.makeTimerSource(queue: fireQueue)
+        t.schedule(deadline: .now() + 0.5, repeating: 0.5)
+        t.setEventHandler { [weak self] in
+            UNUserNotificationCenter.current().getPendingNotificationRequests { requests in
+                guard let self else { return }
+                self.fireQueue.async {
+                    self.schedulingBudget = max(0, 50 - requests.count)
+                }
+            }
+        }
+        t.resume()
+        pendingRefreshTimer = t
+    }
 
-        if isSoundEnabled {
+    private func fire(_ product: FakeProduct) {
+        let orderNum = orderCounter
+        orderCounter += 1
+        UserDefaults.standard.set(orderCounter, forKey: orderCounterKey)
+        let playSound = isSoundEnabled
+
+        if schedulingBudget > 0 {
+            schedulingBudget -= 1
+            scheduleNotification(product: product, orderNumber: orderNum)
+        }
+
+        if playSound {
             SaleSoundPlayer.shared.play()
         }
 
@@ -178,8 +235,10 @@ class NotificationStore: ObservableObject {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.log.insert(entry, at: 0)
-            if self.log.count > 300 { self.log = Array(self.log.prefix(300)) }
+            if self.log.count > 300 { self.log.removeLast(self.log.count - 300) }
             self.totalSentAllTime += 1
+            UserDefaults.standard.set(self.totalSentAllTime, forKey: self.totalSentKey)
+            self.nextOrderNumber = self.orderCounter
             if let i = self.products.firstIndex(where: { $0.id == product.id }) {
                 self.products[i].totalSent += 1
             }
@@ -215,7 +274,7 @@ class NotificationStore: ObservableObject {
 
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 0.1, repeats: false)
         let request = UNNotificationRequest(
-            identifier: UUID().uuidString,
+            identifier: "order-\(orderNumber)-\(UUID().uuidString)",
             content: content,
             trigger: trigger
         )

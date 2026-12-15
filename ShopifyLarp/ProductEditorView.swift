@@ -27,7 +27,8 @@ struct ProductEditorView: View {
         ("1/s",    1.0),
         ("2/s",    2.0),
         ("5/s",    5.0),
-        ("Custom", -1),
+        ("10/s",   10.0),
+        ("20/s",   20.0),
     ]
     @State private var selectedPreset: Double = 0.2
 
@@ -145,7 +146,7 @@ struct ProductEditorView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text("Order #\(Int.random(in:10000...99999))")
+                        Text("Order #\(store.nextOrderNumber)")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(.white)
                         Spacer()
@@ -266,7 +267,7 @@ struct ProductEditorView: View {
                     .font(.system(size: 12, weight: .medium, design: .monospaced))
                     .foregroundColor(Color(red:0.55,green:0.80,blue:0.20))
             }
-            Slider(value: $notifsPerSecond, in: 0.05...10.0, step: 0.05)
+            Slider(value: $notifsPerSecond, in: 0.05...20.0, step: 0.05)
                 .tint(Color(red:0.55,green:0.80,blue:0.20))
         }
         .padding(.horizontal, 14)

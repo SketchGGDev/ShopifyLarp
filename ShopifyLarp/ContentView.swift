@@ -253,10 +253,10 @@ struct ContentView: View {
                 color: Color(red:0.3,green:0.6,blue:1.0)
             )
             StatTile(
-                label: "Active",
-                value: "\(store.products.filter(\.isEnabled).count)",
-                icon: "checkmark.circle.fill",
-                color: Color(red:0.3,green:0.85,blue:0.5)
+                label: "Next Order",
+                value: "#\(store.nextOrderNumber)",
+                icon: "number.fill",
+                color: Color(red:1.0,green:0.75,blue:0.25)
             )
         }
     }
@@ -306,12 +306,19 @@ struct ContentView: View {
                 Spacer()
             } else {
                 VStack(spacing: 0) {
-                    // Clear log button
+                    // Header + clear / reset controls
                     HStack {
-                        Text("\(store.log.count) notifications")
-                            .font(.system(size: 12))
+                        Text("\(store.log.count) notifications · next #\(store.nextOrderNumber)")
+                            .font(.system(size: 12, design: .monospaced))
                             .foregroundColor(Color(white: 0.35))
                         Spacer()
+                        Button {
+                            store.resetOrderNumbers()
+                        } label: {
+                            Text("Reset #")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(Color(white: 0.4))
+                        }
                         Button {
                             withAnimation { store.log.removeAll() }
                         } label: {
@@ -389,10 +396,12 @@ struct ProductCard: View {
 
     private var rateText: String {
         let r = product.notificationsPerSecond
-        if r >= 1 { return String(format: "%.1f/s", r) }
+        if r >= 1 {
+            return r == r.rounded() ? "\(Int(r))/s" : String(format: "%.1f/s", r)
+        }
         let secs = 1.0 / r
-        if secs < 60 { return "1/\(Int(secs))s" }
-        return "1/\(Int(secs/60))m"
+        if secs < 60 { return "every \(String(format: "%.0f", secs))s" }
+        return "every \(Int(secs/60))m"
     }
 
     var body: some View {
@@ -515,9 +524,14 @@ struct LogRow: View {
 
             Spacer()
 
-            Text(entry.timeAgo)
-                .font(.system(size: 11))
-                .foregroundColor(Color(white:0.35))
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(entry.clockTime)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundColor(Color(white:0.35))
+                Text(entry.timeAgo)
+                    .font(.system(size: 10))
+                    .foregroundColor(Color(white:0.28))
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
