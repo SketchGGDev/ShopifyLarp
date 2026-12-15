@@ -58,6 +58,7 @@ jobs:
             find "$RUNNER_TEMP/ShopifyLarp.xcarchive" | head -30
             exit 1
           fi
+          # Inject the Shopify icon (bypasses actool entirely)
           ICON="ShopifyLarp/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
           cp "$ICON" "$APP_PATH/AppIcon.png"
           cp "$ICON" "$APP_PATH/AppIcon@2x.png"

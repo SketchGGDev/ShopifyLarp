@@ -93,7 +93,9 @@
 		S1FFFF03 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (S1000006, S1000007);
+			files = (
+				S1000007 /* shopify-sales.mp3 in Resources */,
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
