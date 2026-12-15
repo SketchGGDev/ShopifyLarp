@@ -2,17 +2,17 @@
 //  ContentView.swift
 //  ShopifyLarp
 //
-//  Main screen: global toggle + product list + live log
+//  Main screen: global toggle + sound toggle + product list + live log
 //
 
 import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject var store: NotificationStore
-    @State private var showAddProduct = false
+    @State private var showAddProduct      = false
     @State private var editProduct: FakeProduct? = nil
     @State private var showPermissionAlert = false
-    @State private var selectedTab = 0
+    @State private var selectedTab         = 0
 
     var body: some View {
         NavigationStack {
@@ -20,15 +20,12 @@ struct ContentView: View {
                 Color(red: 0.07, green: 0.07, blue: 0.08).ignoresSafeArea()
 
                 VStack(spacing: 0) {
-                    // ── Header ────────────────────────────────────────────────
                     headerBar
-
-                    // ── Tab bar ───────────────────────────────────────────────
+                    controlStrip          // Live + Sound toggles
                     tabPicker
                         .padding(.horizontal, 20)
-                        .padding(.vertical, 12)
+                        .padding(.vertical, 10)
 
-                    // ── Content ───────────────────────────────────────────────
                     if selectedTab == 0 {
                         productsTab
                     } else {
@@ -57,11 +54,11 @@ struct ContentView: View {
         .tint(Color(red: 0.55, green: 0.80, blue: 0.20))
     }
 
-    // MARK: Header
+    // MARK: - Header
 
     private var headerBar: some View {
         HStack(spacing: 14) {
-            // Shopify S logo
+            // Shopify S badge
             ZStack {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color(red: 0.55, green: 0.80, blue: 0.20))
@@ -82,25 +79,7 @@ struct ContentView: View {
 
             Spacer()
 
-            // Global on/off toggle
-            Button {
-                handleToggle()
-            } label: {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(store.isGloballyEnabled ? Color(red:0.55,green:0.80,blue:0.20) : Color(white:0.3))
-                        .frame(width: 8, height: 8)
-                    Text(store.isGloballyEnabled ? "Live" : "Off")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(store.isGloballyEnabled ? Color(red:0.55,green:0.80,blue:0.20) : Color(white:0.5))
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(Color(white: 0.12))
-                .clipShape(Capsule())
-            }
-
-            // Add product
+            // Add product button
             Button { showAddProduct = true } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 16, weight: .semibold))
@@ -112,10 +91,102 @@ struct ContentView: View {
         }
         .padding(.horizontal, 20)
         .padding(.top, 16)
-        .padding(.bottom, 8)
+        .padding(.bottom, 10)
     }
 
-    // MARK: Tab picker
+    // MARK: - Control strip (Live toggle + Sound toggle side by side)
+
+    private var controlStrip: some View {
+        HStack(spacing: 10) {
+            // ── Live / Off ───────────────────────────────────────────────────
+            Button { handleToggle() } label: {
+                HStack(spacing: 8) {
+                    // Animated dot
+                    ZStack {
+                        if store.isGloballyEnabled {
+                            Circle()
+                                .fill(Color(red:0.55,green:0.80,blue:0.20).opacity(0.3))
+                                .frame(width: 16, height: 16)
+                                .scaleEffect(store.isGloballyEnabled ? 1.4 : 1.0)
+                                .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true),
+                                           value: store.isGloballyEnabled)
+                        }
+                        Circle()
+                            .fill(store.isGloballyEnabled
+                                  ? Color(red:0.55,green:0.80,blue:0.20)
+                                  : Color(white:0.30))
+                            .frame(width: 8, height: 8)
+                    }
+                    .frame(width: 16, height: 16)
+
+                    Text(store.isGloballyEnabled ? "Live" : "Off")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(store.isGloballyEnabled
+                                         ? Color(red:0.55,green:0.80,blue:0.20)
+                                         : Color(white:0.50))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(
+                    store.isGloballyEnabled
+                        ? Color(red:0.55,green:0.80,blue:0.20).opacity(0.12)
+                        : Color(white:0.09)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(
+                            store.isGloballyEnabled
+                                ? Color(red:0.55,green:0.80,blue:0.20).opacity(0.35)
+                                : Color(white:0.12),
+                            lineWidth: 1
+                        )
+                )
+            }
+            .buttonStyle(PlainButtonStyle())
+
+            // ── Sound toggle ─────────────────────────────────────────────────
+            Button { store.toggleSound() } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: store.isSoundEnabled
+                          ? "speaker.wave.2.fill"
+                          : "speaker.slash.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(store.isSoundEnabled
+                                         ? Color(red:0.55,green:0.80,blue:0.20)
+                                         : Color(white:0.35))
+
+                    Text(store.isSoundEnabled ? "Sound On" : "Sound Off")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(store.isSoundEnabled
+                                         ? Color(red:0.55,green:0.80,blue:0.20)
+                                         : Color(white:0.40))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(
+                    store.isSoundEnabled
+                        ? Color(red:0.55,green:0.80,blue:0.20).opacity(0.12)
+                        : Color(white:0.09)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(
+                            store.isSoundEnabled
+                                ? Color(red:0.55,green:0.80,blue:0.20).opacity(0.35)
+                                : Color(white:0.12),
+                            lineWidth: 1
+                        )
+                )
+            }
+            .buttonStyle(PlainButtonStyle())
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 2)
+    }
+
+    // MARK: - Tab picker
 
     private var tabPicker: some View {
         HStack(spacing: 0) {
@@ -137,7 +208,7 @@ struct ContentView: View {
                 .padding(.vertical, 10)
                 .background(
                     selectedTab == index
-                        ? Color(red: 0.55, green: 0.80, blue: 0.20).opacity(0.20)
+                        ? Color(red:0.55,green:0.80,blue:0.20).opacity(0.20)
                         : Color.clear
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
@@ -145,14 +216,12 @@ struct ContentView: View {
         .buttonStyle(PlainButtonStyle())
     }
 
-    // MARK: Products tab
+    // MARK: - Products tab
 
     private var productsTab: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 12) {
-                // Stats row
-                statsRow
-                    .padding(.top, 4)
+                statsRow.padding(.top, 4)
 
                 if store.products.isEmpty {
                     emptyState
@@ -200,19 +269,16 @@ struct ContentView: View {
             Text("No products yet")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundColor(Color(white: 0.35))
-            Text("Tap + to add a fake product and start sending order notifications.")
+            Text("Tap + to add a fake product\nand start sending order notifications.")
                 .font(.system(size: 14))
                 .foregroundColor(Color(white: 0.3))
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 30)
-            Button {
-                showAddProduct = true
-            } label: {
+            Button { showAddProduct = true } label: {
                 Label("Add Product", systemImage: "plus")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(.white)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
+                    .padding(.horizontal, 24).padding(.vertical, 12)
                     .background(Color(red:0.55,green:0.80,blue:0.20))
                     .clipShape(Capsule())
             }
@@ -220,7 +286,7 @@ struct ContentView: View {
         .padding(.top, 60)
     }
 
-    // MARK: Log tab
+    // MARK: - Log tab
 
     private var logTab: some View {
         Group {
@@ -232,26 +298,45 @@ struct ContentView: View {
                     Text("No notifications sent yet")
                         .font(.system(size: 16, weight: .medium))
                         .foregroundColor(Color(white: 0.3))
-                    Text("Enable a product and turn on Live to start.")
+                    Text("Enable a product and tap Live to start.")
                         .font(.system(size: 13))
                         .foregroundColor(Color(white: 0.28))
                 }
                 .padding(.top, 80)
                 Spacer()
             } else {
-                ScrollView(showsIndicators: false) {
-                    LazyVStack(spacing: 1) {
-                        ForEach(store.log) { entry in
-                            LogRow(entry: entry)
+                VStack(spacing: 0) {
+                    // Clear log button
+                    HStack {
+                        Text("\(store.log.count) notifications")
+                            .font(.system(size: 12))
+                            .foregroundColor(Color(white: 0.35))
+                        Spacer()
+                        Button {
+                            withAnimation { store.log.removeAll() }
+                        } label: {
+                            Text("Clear")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(Color(white: 0.4))
                         }
                     }
-                    .padding(.bottom, 40)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 8)
+
+                    ScrollView(showsIndicators: false) {
+                        LazyVStack(spacing: 1) {
+                            ForEach(store.log) { entry in
+                                LogRow(entry: entry)
+                            }
+                        }
+                        .padding(.bottom, 40)
+                    }
                 }
             }
         }
     }
 
-    // MARK: Helpers
+    // MARK: - Helpers
 
     private func handleToggle() {
         if store.notificationPermission == .denied {
@@ -302,12 +387,12 @@ struct ProductCard: View {
     let product: FakeProduct
     let onEdit: () -> Void
 
-    var rateText: String {
+    private var rateText: String {
         let r = product.notificationsPerSecond
-        if r >= 1 { return String(format: "%.1f/sec", r) }
+        if r >= 1 { return String(format: "%.1f/s", r) }
         let secs = 1.0 / r
-        if secs < 60 { return "1 / \(Int(secs))s" }
-        return "1 / \(Int(secs/60))m"
+        if secs < 60 { return "1/\(Int(secs))s" }
+        return "1/\(Int(secs/60))m"
     }
 
     var body: some View {
@@ -317,7 +402,7 @@ struct ProductCard: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(product.isEnabled
-                              ? Color(red:0.55,green:0.80,blue:0.20).opacity(0.20)
+                              ? Color(red:0.55,green:0.80,blue:0.20).opacity(0.18)
                               : Color(white:0.10))
                         .frame(width: 46, height: 46)
                     Text("S")
@@ -332,12 +417,11 @@ struct ProductCard: View {
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(.white)
                         .lineLimit(1)
-                    HStack(spacing: 8) {
+                    HStack(spacing: 6) {
                         Text(product.priceFormatted)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(Color(red:0.55,green:0.80,blue:0.20))
-                        Text("·")
-                            .foregroundColor(Color(white:0.3))
+                        Text("·").foregroundColor(Color(white:0.3))
                         Text(product.storeName)
                             .font(.system(size: 12))
                             .foregroundColor(Color(white:0.5))
@@ -348,18 +432,13 @@ struct ProductCard: View {
                 Spacer()
 
                 VStack(alignment: .trailing, spacing: 4) {
-                    // Enable toggle
                     Toggle("", isOn: Binding(
                         get: { product.isEnabled },
-                        set: { newVal in
-                            var updated = product
-                            updated.isEnabled = newVal
-                            store.update(updated)
-                        }
+                        set: { val in var u = product; u.isEnabled = val; store.update(u) }
                     ))
                     .labelsHidden()
                     .tint(Color(red:0.55,green:0.80,blue:0.20))
-                    .scaleEffect(0.85)
+                    .scaleEffect(0.82)
 
                     Text(rateText)
                         .font(.system(size: 10))
@@ -370,30 +449,28 @@ struct ProductCard: View {
 
             // Bottom stats bar
             HStack(spacing: 0) {
-                statBar("Sent", "\(product.totalSent)")
+                bottomStat("Sent",   "\(product.totalSent)")
                 Divider().background(Color(white:0.14)).frame(height: 24)
-                statBar("Rate", rateText)
+                bottomStat("Rate",   rateText)
                 Divider().background(Color(white:0.14)).frame(height: 24)
-                // Edit button
                 Button(action: onEdit) {
                     HStack(spacing: 4) {
-                        Image(systemName: "pencil")
-                            .font(.system(size: 11))
-                        Text("Edit")
-                            .font(.system(size: 12, weight: .medium))
+                        Image(systemName: "pencil").font(.system(size: 11))
+                        Text("Edit").font(.system(size: 12, weight: .medium))
                     }
-                    .foregroundColor(Color(white:0.5))
+                    .foregroundColor(Color(white:0.45))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
                 }
+                .buttonStyle(PlainButtonStyle())
             }
-            .background(Color(white:0.07))
+            .background(Color(white:0.065))
         }
         .background(Color(white:0.09))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
-    private func statBar(_ label: String, _ value: String) -> some View {
+    private func bottomStat(_ label: String, _ value: String) -> some View {
         VStack(spacing: 2) {
             Text(value)
                 .font(.system(size: 13, weight: .semibold, design: .rounded))
@@ -414,7 +491,6 @@ struct LogRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            // Shopify green S
             ZStack {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(Color(red:0.55,green:0.80,blue:0.20))
@@ -431,7 +507,7 @@ struct LogRow: View {
                 Text("from Shopify")
                     .font(.system(size: 12))
                     .foregroundColor(Color(white:0.5))
-                Text("\(String(format: "$%.2f", entry.price)), 1 item from Online Store · \(entry.storeName)")
+                Text("\(String(format:"$%.2f",entry.price)), 1 item from Online Store · \(entry.storeName)")
                     .font(.system(size: 12))
                     .foregroundColor(Color(white:0.5))
                     .lineLimit(1)

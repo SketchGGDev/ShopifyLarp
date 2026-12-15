@@ -12,6 +12,7 @@
 		S1000004 /* NotificationStore.swift in Sources */   = {isa = PBXBuildFile; fileRef = S1000104; };
 		S1000005 /* ProductEditorView.swift in Sources */   = {isa = PBXBuildFile; fileRef = S1000105; };
 		S1000006 /* Assets.xcassets in Resources */         = {isa = PBXBuildFile; fileRef = S1000106; };
+		S1000007 /* shopify-sales.mp3 in Resources */       = {isa = PBXBuildFile; fileRef = S1000107; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -21,6 +22,7 @@
 		S1000104 /* NotificationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationStore.swift; sourceTree = "<group>"; };
 		S1000105 /* ProductEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductEditorView.swift; sourceTree = "<group>"; };
 		S1000106 /* Assets.xcassets */         = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		S1000107 /* shopify-sales.mp3 */       = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = "shopify-sales.mp3"; sourceTree = "<group>"; };
 		S1FFFFFF /* ShopifyLarp.app */         = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ShopifyLarp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -49,7 +51,7 @@
 			isa = PBXGroup;
 			children = (
 				S1000101, S1000102, S1000103,
-				S1000104, S1000105, S1000106,
+				S1000104, S1000105, S1000106, S1000107,
 			);
 			path = ShopifyLarp;
 			sourceTree = "<group>";
@@ -91,7 +93,7 @@
 		S1FFFF03 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (S1000006);
+			files = (S1000006, S1000007);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */

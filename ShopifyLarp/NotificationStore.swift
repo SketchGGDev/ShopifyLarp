@@ -3,30 +3,68 @@
 //  ShopifyLarp
 //
 //  Central state — manages products, the notification scheduler,
-//  and UNUserNotificationCenter delivery.
+//  UNUserNotificationCenter delivery, and sale sound playback.
 //
 
 import Foundation
 import UserNotifications
+import AVFoundation
 import SwiftUI
+
+// MARK: - Sound player (singleton, persists between firings)
+
+final class SaleSoundPlayer: NSObject {
+    static let shared = SaleSoundPlayer()
+    private var player: AVAudioPlayer?
+
+    override init() {
+        super.init()
+        prepare()
+    }
+
+    private func prepare() {
+        guard let url = Bundle.main.url(forResource: "shopify-sales", withExtension: "mp3") else {
+            print("[SaleSoundPlayer] shopify-sales.mp3 not found in bundle")
+            return
+        }
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: .mixWithOthers)
+            try AVAudioSession.sharedInstance().setActive(true)
+            player = try AVAudioPlayer(contentsOf: url)
+            player?.prepareToPlay()
+        } catch {
+            print("[SaleSoundPlayer] setup error: \(error)")
+        }
+    }
+
+    func play() {
+        // Restart from beginning each time
+        player?.currentTime = 0
+        player?.play()
+    }
+}
+
+// MARK: - Main store
 
 class NotificationStore: ObservableObject {
     static let shared = NotificationStore()
 
-    @Published var products: [FakeProduct] = []
-    @Published var isGloballyEnabled: Bool = false
-    @Published var log: [NotificationLog] = []
-    @Published var totalSentAllTime: Int = 0
+    @Published var products: [FakeProduct]       = []
+    @Published var isGloballyEnabled: Bool        = false
+    @Published var isSoundEnabled: Bool           = true          // ← NEW
+    @Published var log: [NotificationLog]         = []
+    @Published var totalSentAllTime: Int          = 0
     @Published var notificationPermission: UNAuthorizationStatus = .notDetermined
 
     private var timers: [UUID: Timer] = [:]
-    private let storageKey = "shopify_products_v1"
-    private let enabledKey  = "shopify_enabled"
+
+    private let storageKey   = "shopify_products_v1"
+    private let enabledKey   = "shopify_enabled"
+    private let soundKey     = "shopify_sound_enabled"            // ← NEW
 
     init() {
         load()
         checkPermission()
-        // If was running before, restart
         if isGloballyEnabled { startAll() }
     }
 
@@ -52,10 +90,19 @@ class NotificationStore: ObservableObject {
         save()
     }
 
+    // MARK: - Global on/off
+
     func toggleGlobal() {
         isGloballyEnabled.toggle()
         UserDefaults.standard.set(isGloballyEnabled, forKey: enabledKey)
         if isGloballyEnabled { startAll() } else { stopAll() }
+    }
+
+    // MARK: - Sound on/off
+
+    func toggleSound() {
+        isSoundEnabled.toggle()
+        UserDefaults.standard.set(isSoundEnabled, forKey: soundKey)
     }
 
     // MARK: - Scheduling
@@ -87,21 +134,28 @@ class NotificationStore: ObservableObject {
 
     private func fire(_ product: FakeProduct) {
         let orderNum = product.randomOrderNumber()
+
+        // 1. Push notification
         scheduleNotification(product: product, orderNumber: orderNum)
 
+        // 2. Sound — only if enabled
+        if isSoundEnabled {
+            SaleSoundPlayer.shared.play()
+        }
+
+        // 3. Update log & counters on main thread
         let entry = NotificationLog(
             productName: product.name,
-            storeName: product.storeName,
-            price: product.price,
+            storeName:   product.storeName,
+            price:       product.price,
             orderNumber: orderNum,
-            timestamp: Date()
+            timestamp:   Date()
         )
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.log.insert(entry, at: 0)
-            if self.log.count > 200 { self.log = Array(self.log.prefix(200)) }
+            if self.log.count > 300 { self.log = Array(self.log.prefix(300)) }
             self.totalSentAllTime += 1
-            // Update per-product count
             if let i = self.products.firstIndex(where: { $0.id == product.id }) {
                 self.products[i].totalSent += 1
             }
@@ -129,18 +183,17 @@ class NotificationStore: ObservableObject {
     }
 
     private func scheduleNotification(product: FakeProduct, orderNumber: Int) {
-        let content = UNMutableNotificationContent()
-        content.title  = "Order #\(orderNumber)"
-        content.body   = "\(product.priceFormatted), 1 item from Online Store · \(product.storeName)"
-        content.subtitle = "from Shopify"
-        content.sound  = .default
+        let content          = UNMutableNotificationContent()
+        content.title        = "Order #\(orderNumber)"
+        content.subtitle     = "from Shopify"
+        content.body         = "\(product.priceFormatted), 1 item from Online Store · \(product.storeName)"
+        content.sound        = .default
 
-        // Fire immediately (0.1s)
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 0.1, repeats: false)
         let request = UNNotificationRequest(
             identifier: UUID().uuidString,
-            content: content,
-            trigger: trigger
+            content:    content,
+            trigger:    trigger
         )
         UNUserNotificationCenter.current().add(request)
     }
@@ -152,14 +205,22 @@ class NotificationStore: ObservableObject {
             UserDefaults.standard.set(data, forKey: storageKey)
         }
         UserDefaults.standard.set(isGloballyEnabled, forKey: enabledKey)
+        UserDefaults.standard.set(isSoundEnabled,    forKey: soundKey)
     }
 
     private func load() {
         isGloballyEnabled = UserDefaults.standard.bool(forKey: enabledKey)
-        guard let data = UserDefaults.standard.data(forKey: storageKey),
+
+        // Sound defaults to ON if never set
+        if UserDefaults.standard.object(forKey: soundKey) == nil {
+            isSoundEnabled = true
+        } else {
+            isSoundEnabled = UserDefaults.standard.bool(forKey: soundKey)
+        }
+
+        guard let data    = UserDefaults.standard.data(forKey: storageKey),
               let decoded = try? JSONDecoder().decode([FakeProduct].self, from: data)
         else {
-            // Default demo product
             products = [
                 FakeProduct(
                     name: "Looksmaxxing Guide",
