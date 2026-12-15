@@ -4,6 +4,18 @@
 <dict>
 	<key>CFBundleDisplayName</key>
 	<string>Shopify</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.demo.shopifylarp</string>
+	<key>CFBundleName</key>
+	<string>ShopifyLarp</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
 	<key>UIUserInterfaceStyle</key>
 	<string>Dark</string>
 	<key>UIStatusBarStyle</key>
