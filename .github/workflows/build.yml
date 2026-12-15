@@ -1,0 +1,84 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          for ver in Xcode_16.2.app Xcode_16.1.app Xcode_16.0.app Xcode_15.4.app; do
+            if [ -d "/Applications/$ver" ]; then
+              sudo xcode-select -s "/Applications/$ver"
+              echo "Selected: $ver"; break
+            fi
+          done
+          xcodebuild -version
+
+      - name: List schemes
+        run: xcodebuild -project ShopifyLarp.xcodeproj -list
+
+      - name: Archive
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ShopifyLarp.xcodeproj \
+            -scheme ShopifyLarp \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/ShopifyLarp.xcarchive" \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            DEVELOPMENT_TEAM="" \
+            SDKROOT=iphoneos \
+            SUPPORTED_PLATFORMS=iphoneos \
+            TARGETED_DEVICE_FAMILY=1 \
+            ENABLE_BITCODE=NO \
+            SKIP_INSTALL=NO \
+            archive 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Package IPA + inject icon
+        run: |
+          APP_PATH=$(find "$RUNNER_TEMP/ShopifyLarp.xcarchive" -name "*.app" -maxdepth 6 | head -1)
+          echo "App: $APP_PATH"
+          if [ -z "$APP_PATH" ]; then
+            echo "ERROR: no .app found"
+            find "$RUNNER_TEMP/ShopifyLarp.xcarchive" | head -30
+            exit 1
+          fi
+          ICON="ShopifyLarp/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
+          cp "$ICON" "$APP_PATH/AppIcon.png"
+          cp "$ICON" "$APP_PATH/AppIcon@2x.png"
+          cp "$ICON" "$APP_PATH/AppIcon@3x.png"
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -r "$APP_PATH" "$RUNNER_TEMP/Payload/"
+          cd "$RUNNER_TEMP"
+          zip -r ShopifyLarp.ipa Payload
+          ls -lh ShopifyLarp.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShopifyLarp-IPA
+          path: ${{ runner.temp }}/ShopifyLarp.ipa
+          retention-days: 30
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: ${{ runner.temp }}/build.log
+          retention-days: 7
