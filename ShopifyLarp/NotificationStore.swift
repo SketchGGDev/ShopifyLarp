@@ -2,8 +2,7 @@
 //  NotificationStore.swift
 //  ShopifyLarp
 //
-//  Central state — manages products, the notification scheduler,
-//  UNUserNotificationCenter delivery, and sale sound playback.
+//  Central state — notification scheduling, sound, background keep-alive.
 //
 
 import Foundation
@@ -11,36 +10,57 @@ import UserNotifications
 import AVFoundation
 import SwiftUI
 
-// MARK: - Sound player (singleton, persists between firings)
+// MARK: - Sound player
 
 final class SaleSoundPlayer: NSObject {
     static let shared = SaleSoundPlayer()
     private var player: AVAudioPlayer?
+    private var silentLoop: AVAudioPlayer?   // zero-volume loop keeps app alive in background
 
     override init() {
         super.init()
-        prepare()
+        activateSession()
+        prepareSaleSound()
     }
 
-    private func prepare() {
+    private func activateSession() {
+        do {
+            try AVAudioSession.sharedInstance()
+                .setCategory(.playback, mode: .default, options: .mixWithOthers)
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch { print("[Sound] session error: \(error)") }
+    }
+
+    private func prepareSaleSound() {
         guard let url = Bundle.main.url(forResource: "shopify-sales", withExtension: "mp3") else {
-            print("[SaleSoundPlayer] shopify-sales.mp3 not found in bundle")
+            print("[Sound] shopify-sales.mp3 not found")
             return
         }
-        do {
-            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: .mixWithOthers)
-            try AVAudioSession.sharedInstance().setActive(true)
-            player = try AVAudioPlayer(contentsOf: url)
-            player?.prepareToPlay()
-        } catch {
-            print("[SaleSoundPlayer] setup error: \(error)")
-        }
+        player = try? AVAudioPlayer(contentsOf: url)
+        player?.prepareToPlay()
     }
 
     func play() {
-        // Restart from beginning each time
-        player?.currentTime = 0
-        player?.play()
+        guard let p = player else { return }
+        p.currentTime = 0
+        p.play()
+    }
+
+    // Start a silent looping track so AVAudioSession stays active while screen is off
+    func startBackgroundKeepAlive() {
+        guard silentLoop == nil,
+              let url = Bundle.main.url(forResource: "shopify-sales", withExtension: "mp3")
+        else { return }
+        silentLoop = try? AVAudioPlayer(contentsOf: url)
+        silentLoop?.volume = 0.0
+        silentLoop?.numberOfLoops = -1
+        silentLoop?.prepareToPlay()
+        silentLoop?.play()
+    }
+
+    func stopBackgroundKeepAlive() {
+        silentLoop?.stop()
+        silentLoop = nil
     }
 }
 
@@ -51,16 +71,16 @@ class NotificationStore: ObservableObject {
 
     @Published var products: [FakeProduct]       = []
     @Published var isGloballyEnabled: Bool        = false
-    @Published var isSoundEnabled: Bool           = true          // ← NEW
+    @Published var isSoundEnabled: Bool           = true
     @Published var log: [NotificationLog]         = []
     @Published var totalSentAllTime: Int          = 0
     @Published var notificationPermission: UNAuthorizationStatus = .notDetermined
 
     private var timers: [UUID: Timer] = [:]
 
-    private let storageKey   = "shopify_products_v1"
-    private let enabledKey   = "shopify_enabled"
-    private let soundKey     = "shopify_sound_enabled"            // ← NEW
+    private let storageKey = "shopify_products_v1"
+    private let enabledKey = "shopify_enabled"
+    private let soundKey   = "shopify_sound_enabled"
 
     init() {
         load()
@@ -95,7 +115,13 @@ class NotificationStore: ObservableObject {
     func toggleGlobal() {
         isGloballyEnabled.toggle()
         UserDefaults.standard.set(isGloballyEnabled, forKey: enabledKey)
-        if isGloballyEnabled { startAll() } else { stopAll() }
+        if isGloballyEnabled {
+            startAll()
+            SaleSoundPlayer.shared.startBackgroundKeepAlive()
+        } else {
+            stopAll()
+            SaleSoundPlayer.shared.stopBackgroundKeepAlive()
+        }
     }
 
     // MARK: - Sound on/off
@@ -109,11 +135,13 @@ class NotificationStore: ObservableObject {
 
     func startAll() {
         products.filter(\.isEnabled).forEach { startTimer(for: $0) }
+        SaleSoundPlayer.shared.startBackgroundKeepAlive()
     }
 
     func stopAll() {
         timers.values.forEach { $0.invalidate() }
         timers.removeAll()
+        SaleSoundPlayer.shared.stopBackgroundKeepAlive()
     }
 
     private func startTimer(for product: FakeProduct) {
@@ -134,16 +162,12 @@ class NotificationStore: ObservableObject {
 
     private func fire(_ product: FakeProduct) {
         let orderNum = product.randomOrderNumber()
-
-        // 1. Push notification
         scheduleNotification(product: product, orderNumber: orderNum)
 
-        // 2. Sound — only if enabled
         if isSoundEnabled {
             SaleSoundPlayer.shared.play()
         }
 
-        // 3. Update log & counters on main thread
         let entry = NotificationLog(
             productName: product.name,
             storeName:   product.storeName,
@@ -167,11 +191,11 @@ class NotificationStore: ObservableObject {
     func requestPermission(completion: @escaping (Bool) -> Void) {
         UNUserNotificationCenter.current()
             .requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
-            DispatchQueue.main.async {
-                self.checkPermission()
-                completion(granted)
+                DispatchQueue.main.async {
+                    self.checkPermission()
+                    completion(granted)
+                }
             }
-        }
     }
 
     func checkPermission() {
@@ -192,8 +216,8 @@ class NotificationStore: ObservableObject {
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 0.1, repeats: false)
         let request = UNNotificationRequest(
             identifier: UUID().uuidString,
-            content:    content,
-            trigger:    trigger
+            content: content,
+            trigger: trigger
         )
         UNUserNotificationCenter.current().add(request)
     }
@@ -205,13 +229,12 @@ class NotificationStore: ObservableObject {
             UserDefaults.standard.set(data, forKey: storageKey)
         }
         UserDefaults.standard.set(isGloballyEnabled, forKey: enabledKey)
-        UserDefaults.standard.set(isSoundEnabled,    forKey: soundKey)
+        UserDefaults.standard.set(isSoundEnabled, forKey: soundKey)
     }
 
     private func load() {
         isGloballyEnabled = UserDefaults.standard.bool(forKey: enabledKey)
 
-        // Sound defaults to ON if never set
         if UserDefaults.standard.object(forKey: soundKey) == nil {
             isSoundEnabled = true
         } else {
