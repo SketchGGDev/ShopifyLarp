@@ -272,6 +272,17 @@ class NotificationStore: ObservableObject {
         content.body         = "\(product.priceFormatted), 1 item from Online Store · \(product.storeName)"
         content.sound        = .default
 
+        // Explicitly attach the Shopify bag icon so the banner always shows it,
+        // independent of any cached bundle-icon state on the device.
+        if let iconURL = Bundle.main.url(forResource: "AppIcon60x60@3x", withExtension: "png"),
+           let attachment = try? UNNotificationAttachment(
+               identifier: "shopify-icon-\(orderNumber)",
+               url: iconURL,
+               options: nil
+           ) {
+            content.attachments = [attachment]
+        }
+
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 0.1, repeats: false)
         let request = UNNotificationRequest(
             identifier: "order-\(orderNumber)-\(UUID().uuidString)",
